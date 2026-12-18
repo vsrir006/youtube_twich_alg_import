@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Match } from "@/lib/match";
 import { loadGoogle, requestYoutubeToken, revokeToken, SignInError } from "@/lib/google";
 import { fetchChannelDetails, fetchSubscriptions, toMatchPayload, YoutubeError } from "@/lib/youtube";
+import { MatchApiError, requestMatches } from "@/lib/match-client";
 import MatchList from "./MatchList";
 
 const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -62,18 +63,8 @@ export default function ConnectYouTube() {
       const channels = toMatchPayload(await fetchChannelDetails(token, subs));
 
       setStatus({ step: "matching", count: subs.length });
-      const res = await fetch("/api/match", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channels }),
-      });
-      const data = (await res.json()) as { matches?: Match[]; error?: string };
-      if (!res.ok || !data.matches) {
-        setStatus({ step: "error", kind: "twitch", message: data.error ?? "Twitch lookup failed, try again shortly." });
-        return;
-      }
-
-      setStatus({ step: "done", total: subs.length, matches: data.matches });
+      const matches = await requestMatches(channels);
+      setStatus({ step: "done", total: subs.length, matches });
     } catch (e) {
       setStatus({ step: "error", ...describeError(e) });
     }
@@ -156,6 +147,7 @@ function describeError(e: unknown): { kind: ErrorKind; message: string } {
     const kind: ErrorKind = e.kind === "quota" || e.kind === "private" || e.kind === "auth" || e.kind === "network" ? e.kind : "unknown";
     return { kind, message: e.message };
   }
+  if (e instanceof MatchApiError) return { kind: "twitch", message: e.message };
   return { kind: "unknown", message: "Something went wrong. Try again." };
 }
 
