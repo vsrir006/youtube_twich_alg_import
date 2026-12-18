@@ -1,9 +1,6 @@
+import Link from "next/link";
 import ConnectYouTube from "@/components/ConnectYouTube";
-
-const comingSoon = [
-  { label: "Upload Takeout file", hint: "subscriptions.csv, no sign-in" },
-  { label: "Try demo", hint: "Sample creators, no sign-in" },
-];
+import TakeoutUpload from "@/components/TakeoutUpload";
 
 export default function Home() {
   return (
@@ -13,20 +10,19 @@ export default function Home() {
         See which creators you subscribe to on YouTube also stream live, and who is live right now.
       </p>
       <ConnectYouTube />
-      <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
-        {comingSoon.map((b) => (
-          <button
-            key={b.label}
-            type="button"
-            disabled
-            title="Coming soon"
-            className="rounded-xl border border-black/15 dark:border-white/20 px-5 py-3 text-left sm:text-center disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <span className="block font-semibold">{b.label}</span>
-            <span className="block text-xs text-neutral-500">{b.hint}</span>
-          </button>
-        ))}
+      <div className="flex items-center gap-3 w-full max-w-xs text-xs text-neutral-500">
+        <span className="h-px flex-1 bg-black/10 dark:bg-white/15" />
+        or
+        <span className="h-px flex-1 bg-black/10 dark:bg-white/15" />
       </div>
+      <TakeoutUpload />
+      <Link
+        href="/demo"
+        className="rounded-xl border border-purple-600/40 text-purple-700 dark:text-purple-300 px-5 py-3 hover:bg-purple-50 dark:hover:bg-purple-950/30"
+      >
+        <span className="block font-semibold">Try demo</span>
+        <span className="block text-xs opacity-80">Sample creators, no sign-in</span>
+      </Link>
     </div>
   );
 }

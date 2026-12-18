@@ -58,7 +58,7 @@ async function ytGet<T>(
   if (reason === "subscriptionForbidden") {
     throw new YoutubeError(
       "private",
-      "Your subscriptions are private. Make them public in YouTube settings, or upload a Takeout file.",
+      "YouTube won't share a private subscription list. Make it public, or upload a Takeout file instead.",
     );
   }
   if (res.status === 403) {

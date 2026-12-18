@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Match } from "@/lib/match";
 import { loadGoogle, requestYoutubeToken, revokeToken, SignInError } from "@/lib/google";
 import { fetchChannelDetails, fetchSubscriptions, toMatchPayload, YoutubeError } from "@/lib/youtube";
+import { MatchApiError, requestMatches } from "@/lib/match-client";
 import MatchList from "./MatchList";
 
 const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -15,7 +16,9 @@ type Status =
   | { step: "details"; count: number }
   | { step: "matching"; count: number }
   | { step: "done"; total: number; matches: Match[] }
-  | { step: "error"; message: string };
+  | { step: "error"; kind: ErrorKind; message: string };
+
+type ErrorKind = "popup_blocked" | "cancelled" | "denied" | "quota" | "private" | "empty" | "auth" | "network" | "twitch" | "unknown";
 
 type GoogleOAuth2 = Awaited<ReturnType<typeof loadGoogle>>;
 
@@ -50,7 +53,8 @@ export default function ConnectYouTube() {
       if (subs.length === 0) {
         setStatus({
           step: "error",
-          message: "No subscriptions found on this account. Try another Google account, or the demo.",
+          kind: "empty",
+          message: "This Google account doesn't subscribe to any YouTube channels. Try another account.",
         });
         return;
       }
@@ -59,21 +63,10 @@ export default function ConnectYouTube() {
       const channels = toMatchPayload(await fetchChannelDetails(token, subs));
 
       setStatus({ step: "matching", count: subs.length });
-      const res = await fetch("/api/match", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channels }),
-      });
-      const data = (await res.json()) as { matches?: Match[]; error?: string };
-      if (!res.ok || !data.matches) throw new Error(data.error ?? "Twitch lookup failed, try again shortly.");
-
-      setStatus({ step: "done", total: subs.length, matches: data.matches });
+      const matches = await requestMatches(channels);
+      setStatus({ step: "done", total: subs.length, matches });
     } catch (e) {
-      const message =
-        e instanceof SignInError || e instanceof YoutubeError || e instanceof Error
-          ? e.message
-          : "Something went wrong.";
-      setStatus({ step: "error", message });
+      setStatus({ step: "error", ...describeError(e) });
     }
   }
 
@@ -123,9 +116,7 @@ export default function ConnectYouTube() {
         {progressText(status)}
       </p>
       {status.step === "error" && (
-        <p role="alert" className="text-sm text-red-600 max-w-md text-center">
-          {status.message}
-        </p>
+        <ErrorPanel kind={status.kind} message={status.message} onRetry={google ? connect : undefined} />
       )}
       {status.step === "done" && <MatchList total={status.total} matches={status.matches} />}
     </section>
@@ -145,4 +136,57 @@ function progressText(s: Status): string {
     default:
       return "";
   }
+}
+
+function describeError(e: unknown): { kind: ErrorKind; message: string } {
+  if (e instanceof SignInError) {
+    const kind: ErrorKind = e.kind === "popup_blocked" || e.kind === "cancelled" ? e.kind : "denied";
+    return { kind, message: e.message };
+  }
+  if (e instanceof YoutubeError) {
+    const kind: ErrorKind = e.kind === "quota" || e.kind === "private" || e.kind === "auth" || e.kind === "network" ? e.kind : "unknown";
+    return { kind, message: e.message };
+  }
+  if (e instanceof MatchApiError) return { kind: "twitch", message: e.message };
+  return { kind: "unknown", message: "Something went wrong. Try again." };
+}
+
+const ERROR_TITLES: Record<ErrorKind, string> = {
+  popup_blocked: "Popup blocked",
+  cancelled: "Sign-in cancelled",
+  denied: "YouTube access not granted",
+  quota: "Daily YouTube limit reached",
+  private: "Your subscriptions are private",
+  empty: "No subscriptions found",
+  auth: "Sign-in expired",
+  network: "Connection problem",
+  twitch: "Twitch didn't answer",
+  unknown: "Something went wrong",
+};
+
+function ErrorPanel({ kind, message, onRetry }: { kind: ErrorKind; message: string; onRetry?: () => void }) {
+  const retryable = kind !== "quota" && kind !== "empty";
+  return (
+    <div
+      role="alert"
+      className="w-full max-w-md rounded-2xl border border-red-500/30 bg-red-50 dark:bg-red-950/30 p-4 text-left"
+    >
+      <p className="font-semibold text-red-800 dark:text-red-300">{ERROR_TITLES[kind]}</p>
+      <p className="mt-1 text-sm text-red-900/80 dark:text-red-200/80">{message}</p>
+      {kind === "private" && (
+        <p className="mt-2 text-sm text-red-900/80 dark:text-red-200/80">
+          On YouTube: profile picture → Settings → Privacy → turn off &ldquo;Keep all my subscriptions private&rdquo;.
+        </p>
+      )}
+      {retryable && onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-3 rounded-lg bg-red-700 text-white text-sm font-semibold px-3 py-1.5"
+        >
+          Try again
+        </button>
+      )}
+    </div>
+  );
 }
