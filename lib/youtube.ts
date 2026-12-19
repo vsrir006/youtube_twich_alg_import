@@ -143,3 +143,62 @@ export function toMatchPayload(channels: YoutubeChannelInput[]): YoutubeChannelI
       descriptionTwitchLogins: c.descriptionTwitchLogins ?? [],
     }));
 }
+
+/** "PT1H2M3S" -> 3723. Returns undefined for live/unknown durations. */
+export function parseIsoDuration(iso: string | undefined): number | undefined {
+  const m = iso?.match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+  if (!m) return undefined;
+  const [, d, h, min, s] = m.map((x) => Number(x ?? 0));
+  const total = d * 86400 + h * 3600 + min * 60 + s;
+  return total > 0 ? total : undefined;
+}
+
+interface LikedPage {
+  nextPageToken?: string;
+  items?: {
+    id: string;
+    snippet: { title: string; tags?: string[] };
+    contentDetails?: { duration?: string };
+  }[];
+}
+
+export interface LikedVideoData {
+  id: string;
+  title: string;
+  tags: string[];
+  durationSec?: number;
+}
+
+export const MAX_LIKES = 200;
+
+/**
+ * The signed-in user's liked videos, newest first (1 quota unit per 50).
+ * Titles, tags and length stay in the browser; only topic phrases are sent on.
+ */
+export async function fetchLikedVideos(
+  token: string,
+  max = MAX_LIKES,
+  fetchImpl: Fetch = fetch,
+): Promise<LikedVideoData[]> {
+  const videos: LikedVideoData[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params: Record<string, string> = {
+      part: "snippet,contentDetails",
+      myRating: "like",
+      maxResults: "50",
+    };
+    if (pageToken) params.pageToken = pageToken;
+    const page = await ytGet<LikedPage>("/videos", params, token, fetchImpl);
+    for (const v of page.items ?? []) {
+      videos.push({
+        id: v.id,
+        title: v.snippet.title,
+        tags: v.snippet.tags ?? [],
+        durationSec: parseIsoDuration(v.contentDetails?.duration),
+      });
+    }
+    pageToken = page.nextPageToken;
+  } while (pageToken && videos.length < max);
+  return videos.slice(0, max);
+}

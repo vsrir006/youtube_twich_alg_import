@@ -1,4 +1,6 @@
 import "server-only";
+import type { LiveStream } from "./recommend";
+import type { Category } from "./topics";
 import type { TwitchLookups, TwitchSearchResult, TwitchStream, TwitchUser } from "./match";
 
 // Twitch Helix client. Server only: it reads TWITCH_CLIENT_SECRET.
@@ -136,3 +138,46 @@ export const helixLookups: TwitchLookups = {
       );
   },
 };
+
+interface HelixCategory {
+  id: string;
+  name: string;
+  box_art_url: string;
+}
+
+/** Twitch categories (games) matching a search phrase. */
+export async function searchCategories(query: string, first = 10): Promise<Category[]> {
+  const { data } = await helix<{ data: HelixCategory[] }>("/search/categories", { query, first: String(first) });
+  return data.map((c) => ({ id: c.id, name: c.name, boxArtUrl: c.box_art_url }));
+}
+
+interface HelixLiveStream {
+  user_login: string;
+  user_name: string;
+  title: string;
+  game_id: string;
+  game_name: string;
+  viewer_count: number;
+  thumbnail_url: string;
+  tags: string[] | null;
+  type: string;
+}
+
+/** Top live streams across one or more categories (max 100 ids), most viewers first. */
+export async function getStreamsByGame(gameIds: string | string[], first = 20): Promise<LiveStream[]> {
+  const { data } = await helix<{ data: HelixLiveStream[] }>("/streams", {
+    game_id: Array.isArray(gameIds) ? gameIds.slice(0, 100) : gameIds,
+    first: String(first),
+    type: "live",
+  });
+  return data.map((s) => ({
+    login: s.user_login,
+    displayName: s.user_name,
+    title: s.title,
+    gameId: s.game_id,
+    gameName: s.game_name,
+    viewerCount: s.viewer_count,
+    thumbnailUrl: s.thumbnail_url.replace("{width}", "440").replace("{height}", "248"),
+    tags: s.tags ?? [],
+  }));
+}

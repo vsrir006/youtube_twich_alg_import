@@ -29,6 +29,11 @@ export default function Privacy() {
             or change anything on your account.
           </li>
           <li>
+            <strong>Suggestions:</strong> with the same permission, the titles, tags and lengths of up to 200 of
+            your most recently liked videos. They are read in your browser to work out which games and kinds of
+            videos you like. Shorts are skipped.
+          </li>
+          <li>
             <strong>Takeout upload:</strong> the <code>subscriptions.csv</code> file you choose. It is
             read in your browser and never uploaded as a file.
           </li>
@@ -43,7 +48,8 @@ export default function Privacy() {
           Your Google access token and your subscription list stay in your browser. Channel descriptions
           are scanned there for Twitch links and are not sent anywhere. To check Twitch, your browser
           sends our server only each channel&apos;s YouTube id, name, handle and any Twitch usernames
-          found in its description. Our server asks Twitch&apos;s public API about those names and sends
+          found in its description. For suggestions it sends only short topic phrases taken from your liked
+          videos (such as &ldquo;elden ring&rdquo;) and the names of broad franchises they belong to (such as &ldquo;Star Wars&rdquo;), never the video titles themselves. The language analysis of titles runs entirely in your browser. Our server asks Twitch&apos;s public API about those names and sends
           the results back.
         </p>
       </Section>

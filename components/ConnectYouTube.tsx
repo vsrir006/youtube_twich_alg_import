@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Match } from "@/lib/match";
 import { loadGoogle, requestYoutubeToken, revokeToken, SignInError } from "@/lib/google";
-import { fetchChannelDetails, fetchSubscriptions, toMatchPayload, YoutubeError } from "@/lib/youtube";
+import { fetchChannelDetails, fetchLikedVideos, fetchSubscriptions, toMatchPayload, YoutubeError } from "@/lib/youtube";
 import { MatchApiError, requestMatches } from "@/lib/match-client";
+import { getSuggestions } from "@/lib/recommend-client";
 import MatchList from "./MatchList";
+import Suggestions, { type SuggestionsState } from "./Suggestions";
 
 const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
@@ -29,6 +31,7 @@ export default function ConnectYouTube() {
   // Token stays in memory only (a ref, never storage).
   const tokenRef = useRef<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [suggestions, setSuggestions] = useState<SuggestionsState | null>(null);
 
   // Preload the GIS script so the click handler can open the popup synchronously.
   useEffect(() => {
@@ -43,6 +46,7 @@ export default function ConnectYouTube() {
     // Called before any await so the browser treats the popup as user-initiated.
     const tokenPromise = requestYoutubeToken(google, CLIENT_ID);
     setStatus({ step: "signing-in" });
+    setSuggestions(null);
     try {
       const token = await tokenPromise;
       tokenRef.current = token;
@@ -65,8 +69,32 @@ export default function ConnectYouTube() {
       setStatus({ step: "matching", count: subs.length });
       const matches = await requestMatches(channels);
       setStatus({ step: "done", total: subs.length, matches });
+      // Suggestions load after the matches are on screen; a failure here only affects this section.
+      void loadSuggestions(token, matches);
     } catch (e) {
       setStatus({ step: "error", ...describeError(e) });
+    }
+  }
+
+  async function loadSuggestions(token: string, matches: Match[]) {
+    setSuggestions({ step: "loading", message: "Reading the videos you've liked…" });
+    try {
+      const likes = await fetchLikedVideos(token);
+      const { sections, interests } = await getSuggestions(
+        likes,
+        matches.map((m) => m.twitchLogin),
+        (step) =>
+          setSuggestions({
+            step: "loading",
+            message:
+              step === "topics"
+                ? `Found ${likes.length} liked videos → working out what you're into…`
+                : "Finding live streams for you…",
+          }),
+      );
+      setSuggestions({ step: "done", sections, interests, likes: likes.length });
+    } catch (e) {
+      setSuggestions({ step: "error", message: e instanceof Error ? e.message : "Something went wrong." });
     }
   }
 
@@ -74,6 +102,7 @@ export default function ConnectYouTube() {
     const token = tokenRef.current;
     tokenRef.current = null;
     setConnected(false);
+    setSuggestions(null);
     if (token) await revokeToken(token);
     setStatus({ step: "idle" });
   }
@@ -119,6 +148,7 @@ export default function ConnectYouTube() {
         <ErrorPanel kind={status.kind} message={status.message} onRetry={google ? connect : undefined} />
       )}
       {status.step === "done" && <MatchList total={status.total} matches={status.matches} />}
+      {status.step === "done" && suggestions && <Suggestions state={suggestions} />}
     </section>
   );
 }

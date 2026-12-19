@@ -92,3 +92,38 @@ describe("toMatchPayload", () => {
     expect(Object.keys(out[0]).sort()).toEqual(["descriptionTwitchLogins", "handle", "title", "youtubeId"]);
   });
 });
+
+
+describe("liked videos", () => {
+  it("parses ISO 8601 durations", async () => {
+    const { parseIsoDuration } = await import("./youtube");
+    expect(parseIsoDuration("PT1H2M3S")).toBe(3723);
+    expect(parseIsoDuration("PT45S")).toBe(45);
+    expect(parseIsoDuration("P1DT1S")).toBe(86401);
+    expect(parseIsoDuration("P0D")).toBeUndefined(); // live streams
+    expect(parseIsoDuration(undefined)).toBeUndefined();
+  });
+
+  it("pages through likes up to the cap", async () => {
+    const { fetchLikedVideos } = await import("./youtube");
+    let page = 0;
+    const { impl, calls } = fakeFetch(() => {
+      page++;
+      return {
+        body: {
+          nextPageToken: "more",
+          items: Array.from({ length: 50 }, (_, i) => ({
+            id: `v${page}-${i}`,
+            snippet: { title: `Video ${i}`, tags: i === 0 ? ["elden ring"] : undefined },
+            contentDetails: { duration: "PT10M" },
+          })),
+        },
+      };
+    });
+    const likes = await fetchLikedVideos("tok", 120, impl);
+    expect(likes).toHaveLength(120);
+    expect(calls).toHaveLength(3);
+    expect(calls[0].searchParams.get("myRating")).toBe("like");
+    expect(likes[0]).toEqual({ id: "v1-0", title: "Video 0", tags: ["elden ring"], durationSec: 600 });
+  });
+});
