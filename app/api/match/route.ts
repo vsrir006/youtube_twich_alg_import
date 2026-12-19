@@ -1,11 +1,29 @@
 import { matchChannels } from "@/lib/match";
+import { createRateLimiter } from "@/lib/rate-limit";
+import { clientIp, isAllowedOrigin } from "@/lib/request-guard";
 import { helixLookups } from "@/lib/twitch";
 import { validateMatchRequest } from "@/lib/validate";
+
+// 10 lookups per minute per visitor is plenty for a person, and stops a script
+// from draining the shared Twitch rate limit (~800 requests/min).
+const rateLimit = createRateLimiter({ limit: 10, windowMs: 60_000 });
 
 // POST /api/match  { channels: [{ youtubeId, title, handle?, descriptionTwitchLogins? }] }
 // -> { matches: Match[] }
 // Never logs request bodies: they describe a user's subscriptions.
 export async function POST(request: Request) {
+  if (!isAllowedOrigin(request.headers, process.env.NODE_ENV === "production")) {
+    return Response.json({ error: "Requests are only accepted from this site." }, { status: 403 });
+  }
+
+  const limit = rateLimit(clientIp(request.headers));
+  if (!limit.ok) {
+    return Response.json(
+      { error: `Too many lookups. Try again in ${limit.retryAfter} seconds.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();

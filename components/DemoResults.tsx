@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { DEMO_CHANNELS } from "@/lib/demo-channels";
 import type { Match } from "@/lib/match";
-import { requestMatches } from "@/lib/match-client";
+import { requestDemoMatches } from "@/lib/match-client";
 import MatchList from "./MatchList";
 
 type Status = { step: "loading" } | { step: "done"; matches: Match[] } | { step: "error"; message: string };
@@ -14,7 +14,7 @@ export default function DemoResults() {
 
   useEffect(() => {
     let cancelled = false;
-    requestMatches(DEMO_CHANNELS)
+    requestDemoMatches()
       .then((matches) => !cancelled && setStatus({ step: "done", matches }))
       .catch((e: Error) => !cancelled && setStatus({ step: "error", message: e.message }));
     return () => {

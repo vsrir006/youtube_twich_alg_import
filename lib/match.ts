@@ -60,7 +60,7 @@ const LOGIN_RE = /^[a-z0-9_]{4,25}$/;
 const TWITCH_LINK_RE = /twitch\.tv\/([A-Za-z0-9_]{4,25})/gi;
 
 /** Max fuzzy searches per request (Twitch app-token limit is ~800 req/min). */
-export const MAX_SEARCHES = 150;
+export const MAX_SEARCHES = 50;
 export const HELIX_BATCH = 100;
 
 export function isValidTwitchLogin(s: string): boolean {
